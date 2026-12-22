@@ -1,0 +1,13 @@
+{
+  "name": "kryje-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Generate, review and queue example marketplace content for Kryje.",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "dependencies": { "@anthropic-ai/sdk": "^1.25.0" }
+}

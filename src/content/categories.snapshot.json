@@ -1,0 +1,107 @@
+[
+  {
+    "id": "e115b81a-7352-4dd1-83ab-0091f9242876",
+    "slug": "pune-elektrike",
+    "title": "Punë elektrike"
+  },
+  {
+    "id": "26c23386-3c5b-4094-945c-317f1833a69a",
+    "slug": "klima-ngrohje",
+    "title": "Klima & Ngrohje"
+  },
+  {
+    "id": "ea74130f-c7c5-48f9-8ea6-32dc5c331bc6",
+    "slug": "pune-hidraulike",
+    "title": "Punë Hidraulike"
+  },
+  {
+    "id": "1f07fe83-81cc-4793-a0dd-4350c303ab31",
+    "slug": "dyer-dritare",
+    "title": "Dyer & Dritare"
+  },
+  {
+    "id": "4a188090-bf78-4e0f-a204-4a2b0235aace",
+    "slug": "punime-druri",
+    "title": "Punime Druri"
+  },
+  {
+    "id": "5b3363c7-24ac-4d87-8404-4e272e252d60",
+    "slug": "pastrim-dhe-mirembajtje",
+    "title": "Pastrim dhe mirëmbajtje"
+  },
+  {
+    "id": "588d426a-f5bd-4f7f-9cab-5f35c4f97e91",
+    "slug": "knauf-gips",
+    "title": "Knauf & Gips"
+  },
+  {
+    "id": "54e19afa-f63e-44e7-9f3b-63dad2b3cf36",
+    "slug": "tjera",
+    "title": "Tjera"
+  },
+  {
+    "id": "3e9b6686-36f5-43c1-b4cd-6a0aba38714b",
+    "slug": "fasada",
+    "title": "Fasada & termoizolim"
+  },
+  {
+    "id": "38e48b3c-89c5-44f0-b08d-6d6508906b3e",
+    "slug": "rregullime-te-brendshme-mure-dysheme",
+    "title": "Rregullime të brendshme (mure & dysheme)"
+  },
+  {
+    "id": "a4ac2c92-41dd-448e-9598-6e319be7f2a0",
+    "slug": "mirembajtje-industriale",
+    "title": "Mirëmbajtje Industriale"
+  },
+  {
+    "id": "f5f373a2-0085-4968-8c0b-772913976042",
+    "slug": "pune-ne-oborr-dhe-kopsht",
+    "title": "Punë në oborr dhe kopsht"
+  },
+  {
+    "id": "4d4f8ce8-0c93-44c9-96ed-7cc69ba64448",
+    "slug": "kamera-sigurie-alarme",
+    "title": "Kamera sigurie & Alarme"
+  },
+  {
+    "id": "e16e3f1f-567b-400e-9099-8964913280d2",
+    "slug": "suvatim",
+    "title": "Suvatim"
+  },
+  {
+    "id": "bd45877f-948f-4164-9bf8-8a179df1f08d",
+    "slug": "saldim-punime-metalike",
+    "title": "Saldim & Punime Metalike"
+  },
+  {
+    "id": "17c727f2-2f09-45f9-b647-9344f9fab0af",
+    "slug": "montim-rregullim-mobiljesh",
+    "title": "Montim & Rregullim Mobiljesh"
+  },
+  {
+    "id": "c534946b-3748-4752-841b-9cbf064b98f5",
+    "slug": "pllaka-qeramike",
+    "title": "Pllaka & Qeramikë"
+  },
+  {
+    "id": "04fb8cb4-6b71-4b0b-ad25-9cf6b1ac7a98",
+    "slug": "moler",
+    "title": "Moler"
+  },
+  {
+    "id": "8efcb301-b8b0-414a-8617-9f0d3e57c5df",
+    "slug": "bartje-dhe-organizim",
+    "title": "Bartje dhe Organizim"
+  },
+  {
+    "id": "209b09b7-22e9-4756-a3c2-b8a3ad2d9344",
+    "slug": "bager",
+    "title": "Gërmime & Bager"
+  },
+  {
+    "id": "8b4013cc-c19d-40b9-8fab-f21715a1d19f",
+    "slug": "laminat-parket",
+    "title": "Laminat & parket"
+  }
+]
