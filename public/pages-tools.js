@@ -71,10 +71,44 @@ export async function queue({ reload }) {
   const types = [['client', 'Clients'], ['master', 'Masters'], ['request', 'Requests'], ['offer', 'Offers']];
   const queued = types.reduce((n, [t]) => n + q.counts[t].queued, 0);
   const approved = types.reduce((n, [t]) => n + q.counts[t].approved, 0);
+  const host = new URL(q.publish.target).host;
+  const progress = h('div', { 'aria-live': 'polite' });
+  const show = ({ job }) => {
+    if (!job) return;
+    const meter = h('progress', { max: job.total, value: job.done, 'aria-label': 'Records sent' });
+    progress.replaceChildren(h('div', { class: `panel ${job.running || job.error ? '' : 'done'}` }, h('h2', {}, job.running ? `Sending to ${new URL(job.target).host}` : job.error ? 'Sending stopped' : 'Everything was sent'), meter, h('p', {}, `${job.done.toLocaleString('en')} of ${plural(job.total, 'record')} sent.`),
+      job.left > 0 && h('p', {}, `${plural(job.left, 'record')} stayed in the queue, because their people or requests were sent in another batch.`),
+      job.error && h('p', { class: 'bad' }, job.error), job.problems.length > 0 && h('ul', { class: 'notes' }, job.problems.map((p) => h('li', {}, p.itemId ? h('a', { href: `#/review?type=${p.type}&q=${encodeURIComponent(p.name)}` }, p.name) : p.name, `: ${p.message}`))),
+      job.error && h('p', { class: 'hint' }, 'What was sent stays sent. The rest is still in the queue, so you can correct it and send again.')));
+  };
+  const follow = async () => {
+    for (;;) {
+      const s = await api('GET', '/api/publish');
+      if (!s.job?.running) return reload();
+      show(s);
+      await new Promise((r) => setTimeout(r, 400));
+      if (!progress.isConnected) return;
+    }
+  };
+  show(q.publish);
+  const send = button(`Send ${plural(queued, 'record')}`, async () => {
+    if (!(await confirmBox(`Send ${plural(queued, 'record')} to ${host}?`, 'Check that this copy of Kryje uses its own test database, not the real one. An address on this computer can still be connected to the real database.', 'Send', false))) return;
+    show(await api('POST', '/api/publish', {}));
+    await follow();
+  }, 'primary', { disabled: !queued || q.publish.job?.running });
+  if (q.publish.job?.running) setTimeout(() => follow().catch((err) => toast(err.message, true)), 400);
+  const removeSent = (p, forget) => async () => {
+    if (!(await confirmBox(forget ? `Forget "${p.name}"?` : `Delete "${p.name}" from ${new URL(p.target).host}?`, forget ? 'Use this only when that copy of Kryje no longer exists. Nothing is deleted there.' : `This deletes the whole batch there, with ${plural(p.records, 'record')} and their photos. The records stay in Studio as approved.`, forget ? 'Forget' : 'Delete'))) return;
+    await api('POST', `/api/publications/${p.id}/delete`, { forget });
+    await reload();
+    toast(forget ? 'Forgotten.' : 'Kryje is deleting the batch. A large one can take a moment.');
+  };
   const pick = select('batch', [['', 'All batches'], ...batches.map((b) => [String(b.id), b.name])], '', { 'aria-label': 'Batch' });
   const out = h('pre', { class: 'code', tabIndex: 0, hidden: true });
   return h('div', {}, pageHead('Queue', 'Approved records wait here in the right order: people first, then requests, then offers.'),
-    h('div', { class: 'panel lock' }, h('h2', {}, 'Publishing is locked'), h('ul', {}, q.publish.reasons.map((r) => h('li', {}, r))), h('p', {}, 'You can still fill the queue, check exactly what would be sent, and download it.')),
+    q.publish.locked ? h('div', { class: 'panel lock' }, h('h2', {}, 'Publishing is locked'), h('ul', {}, q.publish.reasons.map((r) => h('li', {}, r))), h('p', {}, 'You can still fill the queue, check what would be sent, and download it.'))
+      : h('div', { class: 'panel' }, h('h2', {}, `Send to ${host}`), h('p', {}, 'Creates one Kryje batch for each Studio batch. Photos are uploaded first. Emails, user names and skills are not sent, because the API has no place for them.'), h('div', { class: 'submit' }, send)),
+    progress,
     h('div', { class: 'cols' }, h('section', { class: 'panel' }, h('h2', {}, plural(queued, 'record') + ' in the queue'),
       h('table', { class: 'numbers' }, h('thead', {}, h('tr', {}, ['', 'In queue', 'Approved, not queued'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, types.map(([t, l]) => h('tr', {}, h('th', { scope: 'row' }, l), h('td', {}, q.counts[t].queued.toLocaleString('en')), h('td', {}, q.counts[t].approved.toLocaleString('en')))))),
       h('div', { class: 'submit' }, pick, button('Add approved records', async () => { const r = await api('POST', '/api/queue', { batch: pick.value }); await reload(); toast(`${plural(r.queued, 'record')} added.${r.left ? ` ${plural(r.left, 'approved record')} stayed behind, because their client, master or request is not approved.` : ''}`); }, 'primary', { disabled: !approved }), queued > 0 && button('Empty the queue', async () => { const r = await api('POST', '/api/queue/clear', {}); await reload(); toast(`${plural(r.removed, 'record')} moved back to Approved.`); }, 'quiet'))),
@@ -82,7 +116,8 @@ export async function queue({ reload }) {
         const url = URL.createObjectURL(new Blob([JSON.stringify(await api('GET', '/api/queue/document'), null, 2)], { type: 'application/json' }));
         h('a', { href: url, download: 'kryje-studio-queue.json' }).click();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
-      })), out] : h('p', { class: 'hint' }, 'The queue is empty.'))));
+      })), out] : h('p', { class: 'hint' }, 'The queue is empty.'))),
+    q.sent.length > 0 && h('section', { class: 'panel' }, h('h2', {}, 'Sent batches'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Batch', 'Where', 'Sent', 'Records', ''].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, q.sent.map((p) => h('tr', {}, h('td', {}, p.name), h('td', {}, new URL(p.target).host), h('td', {}, dateTime(p.createdAt)), h('td', {}, p.records.toLocaleString('en')), h('td', {}, h('span', { class: 'actions' }, button('Delete from Kryje', removeSent(p, false), 'small danger', { disabled: q.publish.locked }), button('Forget', removeSent(p, true), 'small quiet'))))))))));
 }
 
 const AUTH = { public: 'Public', login: 'Requires authorization', admin: 'Requires authorization: admin', 'role:MASTER': 'Requires authorization: master', 'role:USER': 'Requires authorization: client', unknown: 'Authorization not known' };

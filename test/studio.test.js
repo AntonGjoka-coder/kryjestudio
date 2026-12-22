@@ -7,7 +7,7 @@ import { REPLIES } from '../src/content/replies.js';
 import { TRADES } from '../src/content/trades.js';
 import { EMAIL_DOMAIN, generate } from '../src/generate.js';
 import { bulk, deleteBatches, editItem, getItem, listBatches, listItems, rerollItem, stats } from '../src/items.js';
-import { buildDocument, clearQueue, enqueue, publishState } from '../src/queue.js';
+import { buildDocument, clearQueue, enqueue } from '../src/queue.js';
 import { readFileSync } from 'node:fs';
 
 const make = (config = {}) => {
@@ -114,8 +114,7 @@ test('only approved records whose people are approved join the queue', () => {
   assert.equal(db.get("SELECT count(*) n FROM items WHERE status = 'queued'").n, 0);
 });
 
-test('publishing is locked, and the document uses real Kryje categories', () => {
-  assert.equal(publishState().locked, true);
+test('the document uses real Kryje categories', () => {
   const { db } = make();
   for (const type of ['client', 'master', 'request', 'offer']) bulk(db, { action: 'approve', filter: { type } });
   enqueue(db);

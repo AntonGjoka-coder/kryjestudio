@@ -59,7 +59,7 @@ export async function review({ meta, query, shell }) {
       const n = some ? checked.size : data.total;
       if ((!some || action === 'delete') && !(await confirmBox(`${word} ${plural(n, 'record')}?`, some ? 'This removes the selected records, and the requests and offers that hang on them.' : `This applies to all ${plural(n, 'record')} that match the filters, not only this page.`, word, action !== 'approve'))) return;
       const r = await api('POST', '/api/items/bulk', { action, ...target });
-      toast(`${plural(r.changed, 'record')} changed.`);
+      toast(`${plural(r.changed, 'record')} changed.${r.skipped ? ` ${plural(r.skipped, 'record')} already on the test copy stayed as they are.` : ''}`);
       await load(current?.id);
       await shell();
     };
@@ -69,6 +69,7 @@ export async function review({ meta, query, shell }) {
   }
 
   async function decide(id, action, next = true) {
+    if (current?.id === id && current.status === 'published') return;
     await api('POST', '/api/items/bulk', { action, ids: [id] });
     const at = data.items.findIndex((i) => i.id === current?.id);
     const row = data.items.find((i) => i.id === id);
@@ -105,9 +106,10 @@ export async function review({ meta, query, shell }) {
     const i = current;
     const reroll = (part, label) => button(label, async () => { current = await api('POST', `/api/items/${i.id}/reroll`, { field: part }); await load(i.id); await shell(); }, 'small');
     const person = Boolean(i.data.fullName);
+    const sent = i.status === 'published';
     const fact = (k, v) => v !== null && v !== undefined && v !== '' && h('div', {}, h('dt', {}, k), h('dd', {}, v));
     const link = (id, label) => h('button', { type: 'button', class: 'link', onclick: act(() => open(id, true)) }, label);
-    const notReady = (i.parentStatus && !['approved', 'queued'].includes(i.parentStatus)) || (i.masterStatus && !['approved', 'queued'].includes(i.masterStatus));
+    const notReady = (i.parentStatus && !['approved', 'queued', 'published'].includes(i.parentStatus)) || (i.masterStatus && !['approved', 'queued', 'published'].includes(i.masterStatus));
     const offers = i.type === 'request' ? i.related : [];
     const undecided = offers.filter((o) => o.status === 'draft');
     const body = h('div', { class: 'body' },
@@ -120,7 +122,7 @@ export async function review({ meta, query, shell }) {
         person && [fact('Town', city(i.city)), fact('Email', i.data.email)], i.type === 'master' && [fact('Trades', i.data.trades.map(trade).join(', ')), fact('Experience', plural(i.data.years, 'year')), fact('Skills', i.data.skills.join(', '))],
         fact('Batch', i.batch)),
       notReady && h('p', { class: 'warn' }, i.type === 'offer' ? 'The master or the request of this offer is not approved yet, so it cannot join the queue.' : 'The client of this request is not approved yet, so it cannot join the queue.'),
-      h('div', { class: 'tools' }, button('Edit', () => body.replaceWith(editForm(i)), 'small'), person && reroll('name', 'New name'), !(i.type === 'request' && i.children > 0) && reroll('text', i.type === 'offer' ? 'New text and price' : 'New text')),
+      sent ? h('p', { class: 'warn' }, 'This record is on the test copy. Delete its sent batch under Queue to change it.') : h('div', { class: 'tools' }, button('Edit', () => body.replaceWith(editForm(i)), 'small'), person && reroll('name', 'New name'), !(i.type === 'request' && i.children > 0) && reroll('text', i.type === 'offer' ? 'New text and price' : 'New text')),
       i.related.length > 0 && h('section', { class: 'related' }, h('h3', {}, { request: 'Offers', client: 'Requests', master: 'Offers sent' }[i.type]),
         i.related.map((o) => h('article', {}, h('header', {}, h('b', {}, o.type === 'offer' ? (i.type === 'master' ? o.parentName : o.masterName) : link(o.id, o.data.title)), o.type === 'offer' && h('span', { class: 'price' }, euro(o.data.price)), pill(o.status)),
           h('p', { lang: 'sq' }, o.data.details ?? o.data.description), h('footer', {}, o.data.completionTime && h('small', {}, o.data.completionTime), link(o.id, 'Open'))))));
@@ -130,8 +132,8 @@ export async function review({ meta, query, shell }) {
       toast('Approved.');
       await decide(i.id, 'approve');
     }, '');
-    detail.replaceChildren(h('button', { type: 'button', class: 'btn small back', onclick: () => split.classList.remove('open') }, 'Back to the list'), body,
-      h('div', { class: 'decide' }, i.status !== 'approved' && i.status !== 'queued' && button('Approve', () => decide(i.id, 'approve'), 'primary', { title: 'Key: A' }), approveAll, i.status !== 'rejected' && button('Reject', () => decide(i.id, 'reject'), 'danger', { title: 'Key: R' }), i.status !== 'draft' && button('Back to review', () => decide(i.id, 'draft', false), 'quiet')));
+    detail.replaceChildren(...[h('button', { type: 'button', class: 'btn small back', onclick: () => split.classList.remove('open') }, 'Back to the list'), body,
+      !sent && h('div', { class: 'decide' }, i.status !== 'approved' && i.status !== 'queued' && button('Approve', () => decide(i.id, 'approve'), 'primary', { title: 'Key: A' }), approveAll, i.status !== 'rejected' && button('Reject', () => decide(i.id, 'reject'), 'danger', { title: 'Key: R' }), i.status !== 'draft' && button('Back to review', () => decide(i.id, 'draft', false), 'quiet'))].filter(Boolean));
     detail.scrollTop = 0;
   }
 
@@ -141,7 +143,7 @@ export async function review({ meta, query, shell }) {
   let wait;
   const filters = h('div', { class: 'filters' },
     h('input', { type: 'search', placeholder: 'Search names and texts', 'aria-label': 'Search', value: f.q ?? '', oninput: (e) => { clearTimeout(wait); wait = setTimeout(() => changeFilter('q', e.target.value), 250); } }),
-    select('status', [['', 'Any status'], ['draft', 'To review'], ['approved', 'Approved'], ['queued', 'In queue'], ['rejected', 'Rejected']], f.status, { 'aria-label': 'Status', onchange: (e) => changeFilter('status', e.target.value) }),
+    select('status', [['', 'Any status'], ['draft', 'To review'], ['approved', 'Approved'], ['queued', 'In queue'], ['published', 'Sent'], ['rejected', 'Rejected']], f.status, { 'aria-label': 'Status', onchange: (e) => changeFilter('status', e.target.value) }),
     select('batch', [['', 'All batches'], ...batchList.map((b) => [String(b.id), b.name])], f.batch, { 'aria-label': 'Batch', onchange: (e) => changeFilter('batch', e.target.value) }),
     select('city', [['', 'All towns'], ...meta.cities.map((c) => [c.key, c.label])], f.city, { 'aria-label': 'Town', onchange: (e) => changeFilter('city', e.target.value) }),
     select('trade', [['', 'All trades'], ...meta.trades.map((t) => [t.key, t.label])], f.trade, { 'aria-label': 'Trade', onchange: (e) => changeFilter('trade', e.target.value) }));

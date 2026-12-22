@@ -1,5 +1,5 @@
 // Everything that talks to the Kryje API: connection settings, the explorer and the category list.
-// There is no publishing here. See src/queue.js.
+// Sending the queue is in publish.js, through insert() below.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { UserError } from './db.js';
@@ -25,17 +25,19 @@ export function createKryje(db, dir) {
   const baseUrl = () => db.setting('baseUrl', DEFAULT_URL);
   // The API description is not part of this repository. It is loaded in Settings and kept in the data folder.
   const file = dir && join(dir, 'kryje-api.json');
-  let { openapi: spec, auth: authMap, capabilities } = file && existsSync(file) ? readJson(file) : { openapi: { paths: {} }, auth: {}, capabilities: [] };
+  let { openapi: spec, auth: authMap, capabilities, publish = null } = file && existsSync(file) ? readJson(file) : { openapi: { paths: {} }, auth: {}, capabilities: [] };
   function keep(next) {
     if (!next.openapi?.paths || typeof next.openapi.paths !== 'object') throw new UserError('This file does not describe an API. Use kryje-api.json, or the swagger.json of a local Kryje API.');
     spec = next.openapi;
     authMap = next.auth ?? authMap;
     capabilities = Array.isArray(next.capabilities) ? next.capabilities : capabilities;
-    if (file) writeFileSync(file, JSON.stringify({ format: 'kryje-studio-api/1', openapi: spec, auth: authMap, capabilities }));
+    const p = next.publish;
+    if (p && ['createBatch', 'insertRecords', 'deleteBatches', 'uploadImage'].every((k) => /^\/api\/[\w\-/{}]+$/.test(p[k] ?? ''))) publish = p;
+    if (file) writeFileSync(file, JSON.stringify({ format: 'kryje-studio-api/1', openapi: spec, auth: authMap, capabilities, publish }));
     return { paths: Object.keys(spec.paths).length };
   }
 
-  async function send(method, path, { body, auth = true, maxBytes = 1_000_000 } = {}) {
+  async function send(method, path, { body, form, auth = true, maxBytes = 1_000_000, timeout = 30_000 } = {}) {
     const url = new URL(path, baseUrl());
     if (url.origin !== new URL(baseUrl()).origin) throw new UserError('This path leaves the API address.');
     const headers = { accept: 'application/json', 'user-agent': 'kryje-studio' };
@@ -44,9 +46,9 @@ export function createKryje(db, dir) {
     const started = Date.now();
     let res;
     try {
-      res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+      res = await fetch(url, { method, headers, body: form ?? (body === undefined ? undefined : JSON.stringify(body)), redirect: 'manual', signal: AbortSignal.timeout(timeout) });
     } catch (err) {
-      throw new UserError(`No answer from ${url.host}: ${err.name === 'TimeoutError' ? 'it took longer than 30 seconds' : (err.cause?.code ?? err.message)}.`, 502);
+      throw new UserError(`No answer from ${url.host}: ${err.name === 'TimeoutError' ? 'it took too long' : (err.cause?.code ?? err.message)}.`, 502);
     }
     const bytes = Buffer.from(await res.arrayBuffer());
     const cut = bytes.length > maxBytes;
@@ -75,7 +77,7 @@ export function createKryje(db, dir) {
 
   return {
     baseUrl,
-    settings: () => ({ baseUrl: baseUrl(), environment: environmentOf(baseUrl()), hasToken: Boolean(token), tokenEnd: token ? token.slice(-4) : null, categoriesAt: db.setting('categoriesAt', null), paths: Object.keys(spec.paths).length }),
+    settings: () => ({ baseUrl: baseUrl(), environment: environmentOf(baseUrl()), hasToken: Boolean(token), tokenEnd: token ? token.slice(-4) : null, categoriesAt: db.setting('categoriesAt', null), paths: Object.keys(spec.paths).length, canPublish: Boolean(publish) }),
 
     setBaseUrl(value) {
       let url;
@@ -147,6 +149,13 @@ export function createKryje(db, dir) {
       const mask = (v) => Array.isArray(v) ? v.map(mask) : v && typeof v === 'object'
         ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, /token|password/i.test(k) && typeof x === 'string' ? '••••' : mask(x)])) : v;
       return { status: r.status, ms: r.ms, bytes: r.bytes, cut: r.cut, body: r.json !== undefined ? JSON.stringify(mask(r.json), null, 2) : r.text };
+    },
+    /** Calls one of the insert endpoints named in kryje-api.json. Development only. */
+    insert(name, { id, body, form }) {
+      if (environmentOf(baseUrl()) === 'production') throw new UserError('Studio does not publish to the live site.', 403);
+      if (!publish) throw new UserError('Studio does not know the insert endpoints.', 409);
+      if (name === 'deleteBatches') body = { ...body, confirm: publish.deleteConfirm };
+      return send('POST', publish[name].replace('{id}', encodeURIComponent(id ?? '')), { body, form, timeout: 180_000 });
     },
     async refreshSpec() {
       const r = await send('GET', '/swagger/v1/swagger.json', { maxBytes: 20_000_000, auth: false });

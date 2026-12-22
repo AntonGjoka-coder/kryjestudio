@@ -2,7 +2,7 @@
 
 A small tool for making example content for [Kryje](https://kryje.com): Albanian clients, masters, service requests and offers. You generate a batch, read and correct it, approve what is good, and put it in a queue.
 
-Studio runs only on your own computer. **It cannot publish to Kryje yet.** See [What works and what does not](#what-works-and-what-does-not).
+Studio runs only on your own computer. **It can send content to a test copy of Kryje, never to the live site.** See [What works and what does not](#what-works-and-what-does-not).
 
 ## Run it
 
@@ -59,6 +59,18 @@ Generating and reviewing need no connection. Under **Settings**:
 
 Studio only reads from the live site. The explorer can send changes only to a development API: an address on your computer or local network, or a host you name in `KRYJE_TEST_HOSTS`.
 
+## Send to a test copy of Kryje
+
+This needs a Kryje API that has the insert endpoints for generated batches, with its own test database.
+
+1. Under **Settings**, load `kryje-api.json`, set the address of the test copy, and sign in with an admin account of that copy. For a test copy that is not on your computer or local network, first add its host name to `KRYJE_TEST_HOSTS` in `.env` and restart Studio.
+2. Under **Queue**, add approved records and press *Send*. Studio uploads the photos, creates one Kryje batch for each Studio batch, and sends up to 500 records at a time.
+3. If Kryje refuses a record, Studio stops and names it. What was sent stays sent. Correct the record and send again; nothing is sent twice.
+
+Sent records can't be changed in Studio. *Delete from Kryje* removes the whole batch from the test copy, and the records become approved again. *Forget* is only for a test copy that no longer exists.
+
+**Check which database the test copy uses.** An API on your own computer can still be connected to the real database, and Studio cannot see that.
+
 ## What works and what does not
 
 | Part | State |
@@ -70,8 +82,8 @@ Studio only reads from the live site. The explorer can send changes only to a de
 | Claude texts with an API key | Built and tested with stand-in answers. Not yet run against the real Claude API |
 | API explorer, sign-in, categories | Works, after you load the API description |
 | Queue, preview and JSON download | Works |
-| **Publishing to Kryje** | **Locked.** The Kryje API has no endpoint yet that keeps a generated batch apart from real users. The live site also needs the owner's explicit approval |
-| Deleting published batches | Not available, for the same reason |
+| Sending to a test copy, and deleting it there | Built and tested against a stand-in API. Not yet run against the real Kryje API |
+| **Publishing to the live site** | **Locked.** It needs the owner's explicit approval, and Studio has no switch for it |
 
 About the content:
 
@@ -92,4 +104,4 @@ Studio has no login. It accepts connections only from the computer it runs on, s
 npm test
 ```
 
-There is no build step. `src/server.js` lists all routes, `src/generate.js` makes the batches, `src/content/` holds the Albanian names and texts, `src/queue.js` holds the queue and the publishing lock, and `public/` is the interface.
+There is no build step. `src/server.js` lists all routes, `src/generate.js` makes the batches, `src/content/` holds the Albanian names and texts, `src/queue.js` holds the queue, `src/publish.js` sends it to a test copy, and `public/` is the interface.

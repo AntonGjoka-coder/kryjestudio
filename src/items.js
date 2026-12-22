@@ -6,7 +6,7 @@ import { clientBio, createContext, masterBio, newName, offerData, requestText, s
 import { createRandom, plain, textProblem } from './text.js';
 
 export const TYPES = ['client', 'master', 'request', 'offer'];
-const STATUSES = ['draft', 'approved', 'rejected', 'queued'];
+const STATUSES = ['draft', 'approved', 'rejected', 'queued', 'published'];
 
 /** WHERE clause for the review filters. */
 function where(f) {
@@ -64,6 +64,11 @@ export function getItem(db, id) {
   return item;
 }
 
+/** A record that is on a Kryje copy stays as it was sent. */
+export function mustNotBePublished(db, id) {
+  if (db.get("SELECT 1 x FROM items WHERE id = ? AND status = 'published'", id)) throw new UserError('This record is already on the test copy. Delete its sent batch under Queue to change it.', 409);
+}
+
 function save(db, item, data) {
   db.run('UPDATE items SET data = ?, search = ?, status = ?, updated_at = ? WHERE id = ?',
     JSON.stringify(data), searchText(item.type, data), 'draft', now(), item.id);
@@ -91,6 +96,7 @@ const text = (value, min, max, what) => {
 /** Saves an edit. An edited record goes back to draft, so it is always reviewed again. */
 export function editItem(db, id, patch) {
   return db.tx(() => {
+    mustNotBePublished(db, id);
     const item = getItem(db, id);
     const d = { ...item.data };
     if (item.type === 'client' || item.type === 'master') {
@@ -115,6 +121,7 @@ export function editItem(db, id, patch) {
 /** Draws one part of a record again. */
 export function rerollItem(db, id, field) {
   return db.tx(() => {
+    mustNotBePublished(db, id);
     const item = getItem(db, id);
     const ctx = createContext(db, createRandom(Math.floor(Math.random() * 4294967295)));
     const d = { ...item.data };
@@ -150,7 +157,10 @@ export function bulk(db, { action, ids, filter }) {
       list = db.all(`SELECT i.id FROM items i ${w.sql}`, ...w.args).map((r) => r.id);
     } else throw new UserError('Choose at least one record.');
     let changed = 0;
+    const fixed = new Set(db.all("SELECT id FROM items WHERE status = 'published'").map((r) => r.id));
+    const skipped = list.filter((id) => fixed.has(id)).length;
     for (const id of list) {
+      if (fixed.has(id)) continue;
       if (action === 'delete') changed += Number(db.run('DELETE FROM items WHERE id = ?', id).changes);
       else {
         // Approving leaves queued records alone; they are already approved.
@@ -160,12 +170,12 @@ export function bulk(db, { action, ids, filter }) {
       }
     }
     if (action === 'delete') db.log(`Deleted ${changed} records from review.`);
-    return { changed };
+    return { changed, skipped };
   });
 }
 
 export function stats(db) {
-  const counts = Object.fromEntries(TYPES.map((t) => [t, { draft: 0, approved: 0, rejected: 0, queued: 0, total: 0 }]));
+  const counts = Object.fromEntries(TYPES.map((t) => [t, { draft: 0, approved: 0, rejected: 0, queued: 0, published: 0, total: 0 }]));
   for (const r of db.all('SELECT type, status, count(*) n FROM items GROUP BY type, status')) {
     counts[r.type][r.status] = r.n;
     counts[r.type].total += r.n;
@@ -221,6 +231,8 @@ export function deleteBatches(db, ids) {
   return db.tx(() => {
     const chosen = ids === 'expired' ? db.all('SELECT id FROM batches WHERE expires_at < ?', now()).map((b) => b.id) : ids;
     if (!Array.isArray(chosen)) throw new UserError('Choose at least one batch.');
+    for (const id of chosen.map(Number))
+      if (db.get("SELECT 1 x FROM items WHERE batch_id = ? AND status = 'published' LIMIT 1", id)) throw new UserError('Some of these records are on the test copy. Delete the sent batch under Queue first.', 409);
     let batches = 0;
     const before = db.get('SELECT count(*) n FROM items').n;
     for (const id of chosen.map(Number)) batches += Number(db.run('DELETE FROM batches WHERE id = ?', id).changes);

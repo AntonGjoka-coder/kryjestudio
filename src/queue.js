@@ -1,5 +1,5 @@
 // The publishing queue. It decides what is ready and shows exactly what would be sent.
-// Publishing itself is locked: see publishState().
+// Sending it is in publish.js.
 import { tradeByKey } from './content/trades.js';
 import { UserError, now } from './db.js';
 import { TYPES } from './items.js';
@@ -7,18 +7,10 @@ import { TYPES } from './items.js';
 const READY = {
   client: '1',
   master: '1',
-  request: "EXISTS (SELECT 1 FROM items c WHERE c.id = i.parent_id AND c.status = 'queued')",
-  offer: `EXISTS (SELECT 1 FROM items r JOIN items c ON c.id = r.parent_id WHERE r.id = i.parent_id AND r.status = 'queued' AND c.status = 'queued')
-    AND EXISTS (SELECT 1 FROM items m WHERE m.id = i.master_id AND m.status = 'queued')`,
+  request: "EXISTS (SELECT 1 FROM items c WHERE c.id = i.parent_id AND c.status IN ('queued', 'published'))",
+  offer: `EXISTS (SELECT 1 FROM items r JOIN items c ON c.id = r.parent_id WHERE r.id = i.parent_id AND r.status IN ('queued', 'published') AND c.status IN ('queued', 'published'))
+    AND EXISTS (SELECT 1 FROM items m WHERE m.id = i.master_id AND m.status IN ('queued', 'published'))`,
 };
-
-export const publishState = () => ({
-  locked: true,
-  reasons: [
-    'The Kryje API has no endpoint yet that inserts a generated batch apart from real users.',
-    'Publishing to the live site needs Anton\'s explicit approval.',
-  ],
-});
 
 export function queueSummary(db) {
   const out = {};
@@ -29,7 +21,7 @@ export function queueSummary(db) {
       approved: db.get("SELECT count(*) n FROM items WHERE type = ? AND status = 'approved'", t).n,
     };
   }
-  return { counts: out, publish: publishState() };
+  return { counts: out };
 }
 
 /** Queues approved records in order: people, then requests, then offers. Records whose people are not approved stay behind. */

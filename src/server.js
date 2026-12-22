@@ -10,6 +10,7 @@ import { LIMITS, generate } from './generate.js';
 import { MAX_IMAGE, addImage, assignImage, deleteImage, listImages, readImage } from './images.js';
 import { bulk, deleteBatches, editItem, getItem, listBatches, listItems, rerollItem, stats, updateBatch } from './items.js';
 import { createKryje } from './kryje.js';
+import { createPublisher } from './publish.js';
 import { buildDocument, clearQueue, enqueue, queueSummary } from './queue.js';
 import { textProblem } from './text.js';
 
@@ -23,6 +24,7 @@ const SECURITY = {
 export function createApp({ dir }) {
   const db = openDb(dir);
   const kryje = createKryje(db, dir);
+  const publisher = createPublisher(db, dir, kryje);
   const seen = db.setting('seededResearch', false);
   if (!seen) {
     for (const [trade, note, source] of JSON.parse(readFileSync(join(ROOT, 'src/content/research.json'), 'utf8')))
@@ -62,8 +64,11 @@ export function createApp({ dir }) {
     'POST /api/pool/prompt': (_, __, body) => ({ prompt: buildPrompt(db, body) }),
     'POST /api/pool/import': (_, __, body) => importTexts(db, body.json),
     'POST /api/pool/ask': (_, __, body) => askClaude(db, body),
-    'GET /api/queue': () => queueSummary(db),
+    'GET /api/queue': () => ({ ...queueSummary(db), publish: publisher.state(), sent: publisher.list() }),
     'POST /api/queue': (_, __, body) => enqueue(db, body.batch),
+    'GET /api/publish': () => publisher.state(),
+    'POST /api/publish': () => publisher.start(),
+    'POST /api/publications/:id/delete': ({ id }, _, body) => publisher.remove(id, body.forget === true),
     'POST /api/queue/clear': () => clearQueue(db),
     'GET /api/queue/preview': () => buildDocument(db, kryje.categories(), { limit: 2 }),
     'GET /api/queue/document': () => buildDocument(db, kryje.categories()),
@@ -111,6 +116,7 @@ export function createApp({ dir }) {
       if (url.pathname.startsWith('/api/')) {
         const hit = compiled.map((r) => ({ r, m: r.method === req.method && r.re.exec(url.pathname) })).find((x) => x.m);
         if (!hit) throw new UserError('Not found.', 404);
+        if (req.method !== 'GET' && publisher.running()) throw new UserError('Studio is sending the queue. Wait until it is done.', 409);
         const params = hit.m.groups?.id ? { id: Number(hit.m.groups.id) } : {};
         let body;
         if (req.method !== 'GET') {
@@ -139,7 +145,7 @@ export function createApp({ dir }) {
   }
   const server = createServer(handle);
   server.on('close', () => db.close());
-  return { server, db, kryje };
+  return { server, db, kryje, publisher };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

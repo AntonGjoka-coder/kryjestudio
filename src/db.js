@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS items (
   id INTEGER PRIMARY KEY,
   batch_id INTEGER NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
   type TEXT NOT NULL CHECK (type IN ('client','master','request','offer')),
-  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','rejected','queued')),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','rejected','queued','published')),
   city TEXT NOT NULL, trade TEXT,
   parent_id INTEGER REFERENCES items(id) ON DELETE CASCADE, -- request: its client. offer: its request.
   master_id INTEGER REFERENCES items(id) ON DELETE CASCADE, -- offer: its master.
@@ -37,6 +37,19 @@ CREATE TABLE IF NOT EXISTS images (
   item_id INTEGER REFERENCES items(id) ON DELETE SET NULL, created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS images_item ON images(item_id);
+-- Batches that were sent to a Kryje API, and the records in each.
+CREATE TABLE IF NOT EXISTS publications (
+  id INTEGER PRIMARY KEY, batch_id INTEGER REFERENCES batches(id) ON DELETE SET NULL,
+  target TEXT NOT NULL, remote_id TEXT NOT NULL, name TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sent (
+  item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+  publication_id INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS sent_publication ON sent(publication_id);
+CREATE TABLE IF NOT EXISTS uploads (
+  image_id INTEGER NOT NULL REFERENCES images(id) ON DELETE CASCADE, target TEXT NOT NULL, url TEXT NOT NULL, PRIMARY KEY (image_id, target)
+);
 CREATE TABLE IF NOT EXISTS research (
   id INTEGER PRIMARY KEY, trade TEXT, note TEXT NOT NULL, source TEXT NOT NULL, created_at TEXT NOT NULL
 );
@@ -44,11 +57,22 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, what TEXT NOT NULL);
 `;
 
+/** The first version had no "published" status. SQLite can't change a CHECK, so the table is copied once. */
+function allowPublished(raw) {
+  const old = raw.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'items'").get()?.sql;
+  if (!old || old.includes("'published'")) return;
+  raw.exec('PRAGMA foreign_keys = OFF');
+  raw.exec(`BEGIN; ${old.replace(/CREATE TABLE "?items"?/, 'CREATE TABLE items_new').replace("'queued')", "'queued','published')")};
+    INSERT INTO items_new SELECT * FROM items; DROP TABLE items; ALTER TABLE items_new RENAME TO items; COMMIT;`);
+  raw.exec('PRAGMA foreign_keys = ON');
+}
+
 /** Opens Studio's own database. `dir` null = in memory (tests). */
 export function openDb(dir) {
   if (dir) mkdirSync(join(dir, 'images'), { recursive: true });
   const raw = new DatabaseSync(dir ? join(dir, 'studio.db') : ':memory:');
   raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  allowPublished(raw);
   raw.exec(SCHEMA);
   const cache = new Map();
   const prepare = (sql) => {

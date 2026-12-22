@@ -10,13 +10,13 @@ export async function overview() {
   const row = (type) => {
     const c = s.counts[type];
     const part = (k) => h('td', {}, c[k] ? h('a', { href: `#/review?type=${type}&status=${k}` }, c[k].toLocaleString('en')) : h('span', { class: 'zero' }, '0'));
-    return h('tr', {}, h('th', { scope: 'row' }, h('a', { href: `#/review?type=${type}` }, NAMES[type][1])), part('draft'), part('approved'), part('queued'), part('rejected'), h('td', {}, h('b', {}, c.total.toLocaleString('en'))));
+    return h('tr', {}, h('th', { scope: 'row' }, h('a', { href: `#/review?type=${type}` }, NAMES[type][1])), part('draft'), part('approved'), part('queued'), part('published'), part('rejected'), h('td', {}, h('b', {}, c.total.toLocaleString('en'))));
   };
   const line = (label, value, href) => h('div', {}, h('dt', {}, label), h('dd', {}, href ? h('a', { href }, value) : value));
-  return h('div', {}, pageHead('Overview', `Last generated ${dateTime(s.lastGenerated)}. Everything here is only in Studio, not on Kryje.`, h('a', { class: 'btn primary', href: '#/review' }, 'Continue reviewing')),
+  return h('div', {}, pageHead('Overview', `Last generated ${dateTime(s.lastGenerated)}. The live site is never changed from here.`, h('a', { class: 'btn primary', href: '#/review' }, 'Continue reviewing')),
     h('div', { class: 'cols' },
       h('section', { class: 'panel' }, h('h2', {}, 'Where everything stands'),
-        h('div', { class: 'scroll' }, h('table', { class: 'numbers' }, h('thead', {}, h('tr', {}, ['', 'To review', 'Approved', 'In queue', 'Rejected', 'Total'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ['client', 'master', 'request', 'offer'].map(row)))),
+        h('div', { class: 'scroll' }, h('table', { class: 'numbers' }, h('thead', {}, h('tr', {}, ['', 'To review', 'Approved', 'In queue', 'Sent', 'Rejected', 'Total'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ['client', 'master', 'request', 'offer'].map(row)))),
         h('dl', { class: 'facts' },
           line('Requests with offers', s.withOffers.toLocaleString('en'), '#/review?type=request&offers=some'), line('Requests without offers', s.withoutOffers.toLocaleString('en'), '#/review?type=request&offers=none'),
           line('Batches', String(s.batches), '#/batches'), line('Unused photos', `${s.freeImages} of ${s.images}`, '#/photos'), line('Unused Claude texts', String(s.fed), '#/feed'))),

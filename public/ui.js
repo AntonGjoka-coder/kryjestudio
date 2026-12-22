@@ -63,7 +63,7 @@ export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} $
 export const date = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 export const dateTime = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const euro = (n) => `${n.toLocaleString('en')} €`;
-export const pill = (status) => h('span', { class: `pill ${status}` }, { draft: 'To review', approved: 'Approved', rejected: 'Rejected', queued: 'In queue' }[status]);
+export const pill = (status) => h('span', { class: `pill ${status}` }, { draft: 'To review', approved: 'Approved', rejected: 'Rejected', queued: 'In queue', published: 'Sent' }[status]);
 export const pageHead = (title, sub, ...actions) => h('div', { class: 'head' }, h('div', {}, h('h1', {}, title), sub && h('p', {}, sub)), actions.length > 0 && h('div', { class: 'actions' }, actions));
 export const empty = (text, ...actions) => h('div', { class: 'empty' }, h('p', {}, text), actions);
 

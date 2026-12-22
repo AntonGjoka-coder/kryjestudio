@@ -4,6 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tradeByKey } from './content/trades.js';
 import { UserError, now } from './db.js';
+import { mustNotBePublished } from './items.js';
 
 export const MAX_IMAGE = 5 * 1024 * 1024; // the Kryje API refuses larger files
 const KINDS = ['request', 'portfolio', 'profile'];
@@ -64,6 +65,7 @@ export function assignImage(db, id, itemId) {
     if (!fits) throw new UserError('This kind of photo does not belong on this record.');
     if (image.item_id && image.item_id !== itemId) throw new UserError('This photo is already used on another record.', 409);
   }
+  for (const x of [image.item_id, itemId]) if (x) mustNotBePublished(db, x);
   db.tx(() => {
     for (const x of [image.item_id, itemId]) if (x) db.run("UPDATE items SET status = 'draft', updated_at = ? WHERE id = ?", now(), x);
     db.run('UPDATE images SET item_id = ? WHERE id = ?', itemId, id);
@@ -71,8 +73,9 @@ export function assignImage(db, id, itemId) {
 }
 
 export function deleteImage(db, dir, id) {
-  const row = db.get('SELECT file FROM images WHERE id = ?', id);
+  const row = db.get('SELECT file, item_id FROM images WHERE id = ?', id);
   if (!row) throw new UserError('This photo no longer exists.', 404);
+  if (row.item_id) mustNotBePublished(db, row.item_id);
   db.run('DELETE FROM images WHERE id = ?', id);
   rmSync(join(dir, 'images', row.file), { force: true });
 }
